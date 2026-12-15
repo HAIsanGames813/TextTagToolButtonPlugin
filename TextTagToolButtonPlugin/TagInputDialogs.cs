@@ -694,10 +694,23 @@ internal sealed class RubyTagDialog : TagDialogBase
     private readonly TextBoxSlider _sizeSlider;
     private readonly TextBoxSlider _offsetXSlider;
     private readonly TextBoxSlider _offsetYSlider;
+    private readonly ToggleSlider _fontToggle;
+    private readonly FontComboBox _fontCombo;
+    private readonly ToggleSlider _boldToggle;
+    private readonly ToggleSlider _italicToggle;
+    private readonly ToggleSlider _fgToggle;
+    private readonly ColorPicker _fgPicker;
+    private readonly ToggleSlider _decoToggle;
+    private readonly ColorPicker _decoPicker;
 
     public string ResultTag { get; private set; } = string.Empty;
 
-    public RubyTagDialog(Window? owner, string initialBaseText) : base(owner, "ルビ (読み仮名) タグ (<rb>)", 400)
+    public RubyTagDialog(
+        Window? owner,
+        string initialBaseText,
+        string? initialFont,
+        Color initialFgColor,
+        Color initialDecoColor) : base(owner, "ルビ (読み仮名) タグ (<rb>)", 420)
     {
         var root = CreateRootPanel();
 
@@ -710,13 +723,14 @@ internal sealed class RubyTagDialog : TagDialogBase
         root.Children.Add(_rubyBox);
 
         var optGrid = new Grid { Margin = new Thickness(0, 10, 0, 0) };
-        optGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(60) });
+        optGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        optGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
         optGrid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        optGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        optGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(6) });
-        optGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-        optGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(6) });
-        optGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int i = 0; i < 6; i++)
+        {
+            optGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            if (i < 5) optGrid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(6) });
+        }
 
         var sLabel = new TextBlock { Text = "サイズ", VerticalAlignment = VerticalAlignment.Center };
         _sizeSlider = CreateSlider(50, 10, 100, 1, 1000, "F1", 0.1, "％");
@@ -725,12 +739,38 @@ internal sealed class RubyTagDialog : TagDialogBase
         var yLabel = new TextBlock { Text = "Y", VerticalAlignment = VerticalAlignment.Center };
         _offsetYSlider = CreateSlider(0, -100, 100, -100000, 100000, "F1", 0.1, "px");
 
+        _fontCombo = new FontComboBox
+        {
+            Font = initialFont ?? string.Empty,
+            Height = 24,
+            IsEnabled = false,
+        };
+        var (fontPanel, fontToggle) = CreateInlineToggle("フォント", false, isOn => _fontCombo.IsEnabled = isOn);
+        fontPanel.Margin = new Thickness(0);
+        _fontToggle = fontToggle;
+
+        _fgPicker = new ColorPicker { Value = initialFgColor, Height = 24, IsEnabled = false };
+        var (fgPanel, fgToggle) = CreateInlineToggle("文字色", false, isOn => _fgPicker.IsEnabled = isOn);
+        fgPanel.Margin = new Thickness(0);
+        _fgToggle = fgToggle;
+
+        _decoPicker = new ColorPicker { Value = initialDecoColor, Height = 24, IsEnabled = false };
+        var (decoPanel, decoToggle) = CreateInlineToggle("装飾色", false, isOn => _decoPicker.IsEnabled = isOn);
+        decoPanel.Margin = new Thickness(0);
+        _decoToggle = decoToggle;
+
         Grid.SetRow(sLabel, 0); Grid.SetColumn(sLabel, 0);
-        Grid.SetRow(_sizeSlider, 0); Grid.SetColumn(_sizeSlider, 1);
+        Grid.SetRow(_sizeSlider, 0); Grid.SetColumn(_sizeSlider, 2);
         Grid.SetRow(xLabel, 2); Grid.SetColumn(xLabel, 0);
-        Grid.SetRow(_offsetXSlider, 2); Grid.SetColumn(_offsetXSlider, 1);
+        Grid.SetRow(_offsetXSlider, 2); Grid.SetColumn(_offsetXSlider, 2);
         Grid.SetRow(yLabel, 4); Grid.SetColumn(yLabel, 0);
-        Grid.SetRow(_offsetYSlider, 4); Grid.SetColumn(_offsetYSlider, 1);
+        Grid.SetRow(_offsetYSlider, 4); Grid.SetColumn(_offsetYSlider, 2);
+        Grid.SetRow(fontPanel, 6); Grid.SetColumn(fontPanel, 0);
+        Grid.SetRow(_fontCombo, 6); Grid.SetColumn(_fontCombo, 2);
+        Grid.SetRow(fgPanel, 8); Grid.SetColumn(fgPanel, 0);
+        Grid.SetRow(_fgPicker, 8); Grid.SetColumn(_fgPicker, 2);
+        Grid.SetRow(decoPanel, 10); Grid.SetColumn(decoPanel, 0);
+        Grid.SetRow(_decoPicker, 10); Grid.SetColumn(_decoPicker, 2);
 
         optGrid.Children.Add(sLabel);
         optGrid.Children.Add(_sizeSlider);
@@ -738,7 +778,20 @@ internal sealed class RubyTagDialog : TagDialogBase
         optGrid.Children.Add(_offsetXSlider);
         optGrid.Children.Add(yLabel);
         optGrid.Children.Add(_offsetYSlider);
+        optGrid.Children.Add(fontPanel);
+        optGrid.Children.Add(_fontCombo);
+        optGrid.Children.Add(fgPanel);
+        optGrid.Children.Add(_fgPicker);
+        optGrid.Children.Add(decoPanel);
+        optGrid.Children.Add(_decoPicker);
         root.Children.Add(optGrid);
+
+        var biPanel = new WrapPanel { Margin = new Thickness(0, 10, 0, 0) };
+        var (bPanel, bToggle) = CreateInlineToggle("太字 (B)", false); _boldToggle = bToggle;
+        var (iPanel, iToggle) = CreateInlineToggle("斜体 (I)", false); _italicToggle = iToggle;
+        biPanel.Children.Add(bPanel);
+        biPanel.Children.Add(iPanel);
+        root.Children.Add(biPanel);
 
         root.Children.Add(CreateOkCancelButtons(() => { }));
         Content = root;
@@ -756,10 +809,22 @@ internal sealed class RubyTagDialog : TagDialogBase
         };
     }
 
+    private static string EscapeComma(string input)
+    {
+        return input.Replace(@"\,", ",").Replace(",", @"\,");
+    }
+
+    private static string FormatHex(Color c)
+    {
+        return c.A < 255
+            ? $"{c.R:X2}{c.G:X2}{c.B:X2}{c.A:X2}"
+            : $"{c.R:X2}{c.G:X2}{c.B:X2}";
+    }
+
     protected override bool ValidateAndApply()
     {
-        var baseText = _baseBox.Text.Replace(",", @"\,");
-        var rubyText = _rubyBox.Text.Replace(",", @"\,");
+        var baseText = EscapeComma(_baseBox.Text);
+        var rubyText = EscapeComma(_rubyBox.Text);
         if (string.IsNullOrWhiteSpace(baseText) || string.IsNullOrWhiteSpace(rubyText))
         {
             return false;
@@ -768,11 +833,50 @@ internal sealed class RubyTagDialog : TagDialogBase
         double size = _sizeSlider.Value;
         double x = _offsetXSlider.Value;
         double y = _offsetYSlider.Value;
+        bool isDefaultSize = Math.Abs(size - 50.0) < 0.0001;
+        bool isDefaultPos = Math.Abs(x) < 0.0001 && Math.Abs(y) < 0.0001;
 
-        bool isDefault = Math.Abs(size - 50.0) < 0.0001 && Math.Abs(x) < 0.0001 && Math.Abs(y) < 0.0001;
-        ResultTag = isDefault
-            ? $"<rb{baseText},{rubyText}>"
-            : $"<rb{baseText},{rubyText},{FormatNum(size)},{FormatNum(x)},{FormatNum(y)}>";
+        string? font = _fontToggle.Value && !string.IsNullOrWhiteSpace(_fontCombo.Font)
+            ? EscapeComma(_fontCombo.Font.Trim())
+            : null;
+        string bi = (_boldToggle.Value ? "B" : "") + (_italicToggle.Value ? "I" : "");
+        string fg = _fgToggle.Value ? FormatHex(_fgPicker.Value) : "";
+        string deco = _decoToggle.Value ? FormatHex(_decoPicker.Value) : "";
+
+        var parts = new System.Collections.Generic.List<string>
+        {
+            baseText,
+            rubyText,
+            isDefaultSize ? "" : FormatNum(size),
+            FormatNum(x),
+            FormatNum(y),
+            font ?? "",
+            bi,
+            fg,
+            deco
+        };
+
+        bool hasExtraStyle = !string.IsNullOrEmpty(font) || !string.IsNullOrEmpty(bi) || !string.IsNullOrEmpty(fg) || !string.IsNullOrEmpty(deco);
+        if (hasExtraStyle && isDefaultSize)
+        {
+            parts[2] = "50";
+        }
+        else if (!hasExtraStyle && isDefaultPos)
+        {
+            parts.RemoveAt(4); // y
+            parts.RemoveAt(3); // x
+            if (isDefaultSize)
+            {
+                parts.RemoveAt(2); // size
+            }
+        }
+
+        while (parts.Count > 2 && string.IsNullOrEmpty(parts[^1]))
+        {
+            parts.RemoveAt(parts.Count - 1);
+        }
+
+        ResultTag = $"<rb{string.Join(",", parts)}>";
         return true;
     }
 }

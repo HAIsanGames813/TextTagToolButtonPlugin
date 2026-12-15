@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Immutable;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Media;
 using System.Windows.Shapes;
-using YukkuriMovieMaker.Commons;
 using YukkuriMovieMaker.Controls;
 using YukkuriMovieMaker.Resources.Icons;
 
@@ -158,7 +159,8 @@ internal static partial class RichTextEditorTagToolbar
     private static void OnRubyClick(RichTextEditor editor, TextBox? textBox, RichTextBox? richTextBox)
     {
         var ctx = CaptureSelection(textBox, richTextBox);
-        var dialog = new RubyTagDialog(Window.GetWindow(editor), ctx.SelectedText);
+        var state = ResolveCurrentState(editor, ctx);
+        var dialog = new RubyTagDialog(Window.GetWindow(editor), ctx.SelectedText, state.Font, state.FgColor, state.DecoColor);
         if (dialog.ShowDialog() == true && !string.IsNullOrEmpty(dialog.ResultTag))
         {
             ReplaceSelection(ctx, dialog.ResultTag);
@@ -266,6 +268,20 @@ internal static partial class RichTextEditorTagToolbar
         public bool IsStrikethrough { get; set; }
     }
 
+    private static readonly MethodInfo? CachedParseMethod = FindControlTagParseMethod();
+    private static readonly PropertyInfo? DecoColorProp = typeof(YukkuriMovieMaker.Commons.TextDecoration).GetProperty("DecorationColor");
+    private static readonly PropertyInfo? StyleTypeProp = typeof(YukkuriMovieMaker.Commons.TextDecoration).GetProperty("StyleType");
+
+    private static MethodInfo? FindControlTagParseMethod()
+    {
+        var parserType = typeof(RichTextEditor).Assembly.GetType("YukkuriMovieMaker.Commons.ControlTagParser");
+        return parserType?
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name == "Parse" && m.GetParameters().Length >= 2)
+            .OrderByDescending(m => m.GetParameters().Length)
+            .FirstOrDefault();
+    }
+
     private static CurrentEditorState ResolveCurrentState(RichTextEditor editor, SelectionContext ctx)
     {
         var state = new CurrentEditorState
@@ -276,32 +292,63 @@ internal static partial class RichTextEditorTagToolbar
 
         string? fullText = ctx.IsRichTextBox ? editor.Text : ctx.TextBox?.Text ?? editor.Text;
         int offset = ctx.IsRichTextBox ? 0 : ctx.Start;
-        if (!string.IsNullOrEmpty(fullText) && offset > 0)
+        if (!string.IsNullOrEmpty(fullText) && offset > 0 && CachedParseMethod != null)
         {
-            int clamped = Math.Min(offset, fullText.Length);
-            var (cleanText, decorations, _, _) = ControlTagParser.Parse(
-                fullText[..clamped] + "x",
-                ImmutableList<YukkuriMovieMaker.Commons.TextDecoration>.Empty,
-                34.0,
-                state.Font ?? string.Empty,
-                false,
-                false);
-
-            if (cleanText.Length > 0)
+            try
             {
-                int targetIndex = cleanText.Length - 1;
-                var active = decorations.LastOrDefault(d => d.Start <= targetIndex && targetIndex < d.Start + d.Length);
-                if (active != null)
+                int clamped = Math.Min(offset, fullText.Length);
+                var parameters = CachedParseMethod.GetParameters();
+                var args = new object?[parameters.Length];
+                args[0] = fullText[..clamped] + "x";
+                args[1] = ImmutableList<YukkuriMovieMaker.Commons.TextDecoration>.Empty;
+                for (int i = 2; i < parameters.Length; i++)
                 {
-                    if (active.Foreground.HasValue) state.FgColor = active.Foreground.Value;
-                    if (active.DecorationColor.HasValue) state.DecoColor = active.DecorationColor.Value;
-                    if (!string.IsNullOrEmpty(active.Font)) state.Font = active.Font;
-                    if (active.StyleType is >= 0 and <= 6) state.Style = (TextStyleOption)active.StyleType.Value;
-                    state.IsBold = active.IsBold;
-                    state.IsItalic = active.IsItalic;
-                    state.IsUnderline = active.IsUnderline;
-                    state.IsStrikethrough = active.IsStrikethrough;
+                    var p = parameters[i];
+                    if (p.ParameterType == typeof(double))
+                    {
+                        args[i] = i == 2 ? 34.0 : (p.HasDefaultValue ? p.DefaultValue : 0.0);
+                    }
+                    else if (p.ParameterType == typeof(string))
+                    {
+                        args[i] = state.Font ?? string.Empty;
+                    }
+                    else if (p.HasDefaultValue)
+                    {
+                        args[i] = p.DefaultValue;
+                    }
+                    else if (p.ParameterType.IsValueType)
+                    {
+                        args[i] = Activator.CreateInstance(p.ParameterType);
+                    }
                 }
+
+                if (CachedParseMethod.Invoke(null, args) is ITuple result &&
+                    result.Length >= 2 &&
+                    result[0] is string cleanText &&
+                    result[1] is ImmutableList<YukkuriMovieMaker.Commons.TextDecoration> decorations &&
+                    cleanText.Length > 0)
+                {
+                    int targetIndex = cleanText.Length - 1;
+                    var active = decorations.LastOrDefault(d => d.Start <= targetIndex && targetIndex < d.Start + d.Length);
+                    if (active != null)
+                    {
+                        if (active.Foreground.HasValue) state.FgColor = active.Foreground.Value;
+                        if (DecoColorProp?.GetValue(active) is Color decoColor) state.DecoColor = decoColor;
+                        if (!string.IsNullOrEmpty(active.Font)) state.Font = active.Font;
+                        if (StyleTypeProp?.GetValue(active) is int styleType && styleType is >= 0 and <= 6)
+                        {
+                            state.Style = (TextStyleOption)styleType;
+                        }
+                        state.IsBold = active.IsBold;
+                        state.IsItalic = active.IsItalic;
+                        state.IsUnderline = active.IsUnderline;
+                        state.IsStrikethrough = active.IsStrikethrough;
+                    }
+                }
+            }
+            catch
+            {
+                // バージョン差異等による解析失敗時はベースのフォント・色のみ使用
             }
         }
 
