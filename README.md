@@ -1,4 +1,4 @@
-<img width="1920" height="1080" alt="文字制御タグツール" src="https://github.com/user-attachments/assets/482eec20-0ea7-4dda-b5e6-d061417db8dc" />
+<img width="1920" height="1080" alt="文字制御タグツール" src="https://github.com/user-attachments/assets/cd6a5355-212c-4d08-bcc7-4a4bad00317a" />
 
 # 文字制御タグツール
 
@@ -15,10 +15,14 @@
 範囲選択をせずに使用するとタグのみを、範囲選択をして使用するとその範囲を囲むように適応できます
 
 ## 更新履歴
-
+### 1.1.0
+ー追加ー  
+- ルビタグの設定項目の不足分を追加しました  
+ー修正ー  
+- 4.51.x.x/52.x.xにて一部のタグを利用しようとした際例外が発生する問題を修正しました
 ### 1.0.0
 ー実装ー  
-・リリース
+- リリース
 
 ## ライセンス
 MIT License
