@@ -6,7 +6,7 @@
 テキスト入力欄上部のツールバー部分に文字制御タグをワンクリックで追加できるようにするプラグインです。
 
 ## ダウンロード方法
-[ここからダウンロード](https://github.com/HAIsanGames813/TextTagToolButtonPlugin/release)
+[ここからダウンロード](https://github.com/HAIsanGames813/TextTagToolButtonPlugin/releases)
 
 ## 使用方法
 **テキスト入力欄上部のツールバー部分が非表示の場合は以下の手順で表示させてください**
